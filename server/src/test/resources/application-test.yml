@@ -14,7 +14,6 @@ spring:
   autoconfigure:
     exclude:
       - org.kinotic.domain_autoconfig.KinoticDomainAutoConfiguration
-      - org.kinotic.ee_autoconfig.KinoticEeAutoConfiguration
       - org.kinotic.grind_autoconfig.KinoticGrindAutoConfiguration
       - org.kinotic.management_autoconfig.KinoticManagementApiAutoConfiguration
 
