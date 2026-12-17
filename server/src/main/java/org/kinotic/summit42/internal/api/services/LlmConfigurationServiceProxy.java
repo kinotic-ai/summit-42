@@ -5,7 +5,7 @@ import org.kinotic.core.api.annotations.Proxy;
 import org.kinotic.core.api.annotations.Version;
 import org.kinotic.core.api.annotations.Zone;
 import org.kinotic.domain.api.utils.DomainUtil;
-import org.kinotic.system.api.model.llm.LlmConfiguration;
+import org.kinotic.domain.api.model.llm.LlmConfiguration;
 
 /**
  * The system's LLM configurations, from the system server's {@code LlmConfigurationService}.

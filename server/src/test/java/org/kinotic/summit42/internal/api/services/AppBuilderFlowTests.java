@@ -52,8 +52,8 @@ import org.kinotic.summit42.fakes.FakeUiDeploymentService;
 import org.kinotic.summit42.internal.api.repositories.BuilderSession;
 import org.kinotic.summit42.internal.api.repositories.BuilderSessionRepository;
 import org.kinotic.summit42.internal.api.repositories.ConversationRepository;
-import org.kinotic.system.api.model.llm.LlmConfiguration;
-import org.kinotic.system.api.model.llm.LlmProviderType;
+import org.kinotic.domain.api.model.llm.LlmConfiguration;
+import org.kinotic.domain.api.model.llm.LlmProviderType;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import reactor.core.publisher.Flux;
@@ -354,6 +354,39 @@ public class AppBuilderFlowTests extends AppBuilderServiceTestBase {
         String system = systemOf(anthropic.requests().getFirst());
         Assertions.assertTrue(system.contains("The user named this app 'Todo' and described it as: Tracks my chores."), system);
         Assertions.assertEquals(List.of("Build a todo app"), textsOf(anthropic.requests().getFirst()));
+    }
+
+    @Test
+    public void testAnAnswerCutOffAtTheOutputLimitIsCarriedOnInTheSameTurn() throws Exception {
+        projectService.add(organizationId(), "todo", RepositoryConnectionStatus.CONNECTED);
+        anthropic.replyWithTextCutOff("I will write ");
+        anthropic.replyWithText("Your todo app is ready");
+
+        List<BuildEvent> events = chat("todo", "Build a todo app");
+        Conversation conversation = await(callAs(participant, service -> service.findConversation("todo")));
+
+        Assertions.assertEquals(List.of(), errorsOf(events));
+        Assertions.assertEquals(List.of("Build a todo app", "I will write ", "Your todo app is ready"),
+                                conversation.getMessages().stream().map(ChatMessage::getText).toList());
+        // Claude was asked again after what it had said, and told why
+        List<String> asked = textsOf(anthropic.requests().get(1));
+        Assertions.assertEquals(List.of("Build a todo app", "I will write "), asked.subList(0, 2));
+        Assertions.assertTrue(asked.getLast().contains("reached the output limit"), asked.getLast());
+        Assertions.assertFalse(sessionOf("todo").isTurnRunning());
+    }
+
+    @Test
+    public void testATurnWhoseAnswersKeepBeingCutOffStopsAndSaysSo() {
+        projectService.add(organizationId(), "todo", RepositoryConnectionStatus.CONNECTED);
+        for (int i = 0; i < 4; i++) {
+            anthropic.replyWithTextCutOff("Part " + i + " ");
+        }
+
+        List<BuildEvent> events = chat("todo", "Build a todo app");
+
+        Assertions.assertEquals(List.of(), errorsOf(events));
+        Assertions.assertEquals(4, anthropic.requests().size());
+        Assertions.assertTrue(events.getLast().getText().contains("Send \"continue\""), events.getLast().getText());
     }
 
     @Test

@@ -58,6 +58,13 @@ public class FakeAnthropic implements AutoCloseable {
     }
 
     /**
+     * Queues a reply of text that stops at the model's output limit.
+     */
+    public void replyWithTextCutOff(String... chunks) {
+        replies.add(request -> stream(request, textBlock(0, chunks), "max_tokens"));
+    }
+
+    /**
      * Queues a reply of text that streams its first chunk, pauses, then streams the second.
      */
     public void replyWithTextAfterPause(String first, Duration pause, String second) {
