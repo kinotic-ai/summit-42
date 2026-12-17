@@ -376,6 +376,20 @@ public class AppBuilderFlowTests extends AppBuilderServiceTestBase {
     }
 
     @Test
+    public void testAnAnswerCutOffAfterAToolCallIsToldSoWithTheCallsResult() {
+        projectService.add(organizationId(), "todo", RepositoryConnectionStatus.CONNECTED);
+        anthropic.replyWithToolCallCutOff("readSkill", new JsonObject().put("skill", "frontend"));
+        anthropic.replyWithText("Your todo app is ready");
+
+        List<BuildEvent> events = chat("todo", "Build a todo app");
+
+        Assertions.assertEquals(List.of(), errorsOf(events));
+        Assertions.assertEquals(2, anthropic.requests().size());
+        String asked = textsOf(anthropic.requests().get(1)).getLast();
+        Assertions.assertTrue(asked.contains("cut off after the tool calls above"), asked);
+    }
+
+    @Test
     public void testATurnWhoseAnswersKeepBeingCutOffStopsAndSaysSo() {
         projectService.add(organizationId(), "todo", RepositoryConnectionStatus.CONNECTED);
         for (int i = 0; i < 4; i++) {

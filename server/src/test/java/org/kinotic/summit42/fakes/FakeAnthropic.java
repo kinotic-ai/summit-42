@@ -121,6 +121,13 @@ public class FakeAnthropic implements AutoCloseable {
     }
 
     /**
+     * Queues a reply that calls the tool with the arguments given, then stops at the model's output limit.
+     */
+    public void replyWithToolCallCutOff(String toolName, JsonObject input) {
+        replies.add(request -> stream(request, toolUseBlock(0, toolName, input), "max_tokens"));
+    }
+
+    /**
      * Queues a reply that refuses the request with the HTTP status.
      */
     public void replyWithError(int status) {

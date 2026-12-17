@@ -77,7 +77,7 @@ public class DefaultAppBuilderService implements AppBuilderService {
     // an answer that reaches Claude's output limit is asked for again in smaller steps this many times in a row
     private static final int MAX_CUT_OFFS = 3;
     // the finish reasons Anthropic and OpenAI give an answer that stopped at its output limit
-    private static final Set<String> OUTPUT_LIMIT_FINISH_REASONS = Set.of("max_tokens", "length");
+    static final Set<String> OUTPUT_LIMIT_FINISH_REASONS = Set.of("max_tokens", "length");
     private static final String CUT_OFF_NOTICE = """
             Your last answer reached the output limit and was cut off before it finished. A tool call it was cut off \
             in did not run; the calls before it did. Carry on from where it stopped. If it was cut off while writing \
@@ -553,8 +553,9 @@ public class DefaultAppBuilderService implements AppBuilderService {
     // needs to
     private List<Message> promptFor(AppContext context, List<ChatMessage> messages) {
         int from = Math.max(0, messages.size() - MAX_HISTORY_MESSAGES);
-        // a window that cuts an exchange in two drops the reply whose message it cut off
-        if (from > 0 && messages.get(from).getRole() == ChatRole.ASSISTANT) {
+        // a window that cuts an exchange in two drops the replies whose message it cut off; an answer carried on
+        // after its output limit leaves several replies in a row
+        while (from > 0 && from < messages.size() && messages.get(from).getRole() == ChatRole.ASSISTANT) {
             from++;
         }
         List<Message> ret = new ArrayList<>();
