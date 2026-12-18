@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -73,6 +74,17 @@ public class DefaultAppBuilderService implements AppBuilderService {
             description that is already that short is returned unchanged.""";
     private static final String REPOSITORY_UNUSABLE = "Summit 42 can no longer reach this app's GitHub repository."
                                                       + " On GitHub, give the Kinotic app access to the repository again.";
+    // an answer that reaches Claude's output limit is asked for again in smaller steps this many times in a row
+    private static final int MAX_CUT_OFFS = 3;
+    // the finish reasons Anthropic and OpenAI give an answer that stopped at its output limit
+    static final Set<String> OUTPUT_LIMIT_FINISH_REASONS = Set.of("max_tokens", "length");
+    private static final String CUT_OFF_NOTICE = """
+            Your last answer reached the output limit and was cut off before it finished. A tool call it was cut off \
+            in did not run; the calls before it did. Carry on from where it stopped. If it was cut off while writing \
+            files, write fewer files in each call: make the change as several smaller commits, each of which leaves \
+            the app working.""";
+    private static final String CUT_OFF_STOP = "My answer kept running past its length limit, so I stopped before "
+                                               + "finishing. Send \"continue\" and I will carry on in smaller steps.";
     // the most recent messages of the conversation a turn sends Claude
     private static final int MAX_HISTORY_MESSAGES = 40;
     // the size of the pages the organization's applications and projects are read in
@@ -295,6 +307,9 @@ public class DefaultAppBuilderService implements AppBuilderService {
         StringBuilder reply = new StringBuilder();
         List<ChatMessage> finished = new ArrayList<>();
         AtomicBoolean stepSinceText = new AtomicBoolean();
+        // whether the answer streaming now was cut off at the output limit, and how many before it were in a row
+        AtomicBoolean cutOff = new AtomicBoolean();
+        AtomicInteger cutOffs = new AtomicInteger();
 
         // each message the user sent to steer the turn is reported where Claude reads it
         Consumer<List<String>> report =
@@ -315,27 +330,49 @@ public class DefaultAppBuilderService implements AppBuilderService {
                             messages.addAll(finished);
                             prompt = promptFor(context, messages);
                         }
+                        if (cutOffs.get() > 0) {
+                            prompt.add(new UserMessage(CUT_OFF_NOTICE));
+                        }
                         return Mono.fromCompletionStage(() -> chatClientFactory.chatClient())
                                    .flatMapMany(client -> client.prompt()
                                                                 .messages(prompt)
                                                                 .tools(tools)
                                                                 .toolContext(Map.of(AppBuilderTools.TURN, turn))
                                                                 .stream()
-                                                                .content());
+                                                                .chatResponse());
                     })
-                    .map(BuildEvent::text)
+                    .doOnNext(response -> {
+                        if (response.hasFinishReasons(OUTPUT_LIMIT_FINISH_REASONS)) {
+                            cutOff.set(true);
+                        }
+                    })
+                    .filter(response -> response.getResult() != null && StringUtils.isNotEmpty(response.getResult().getOutput().getText()))
+                    .map(response -> BuildEvent.text(response.getResult().getOutput().getText()))
                     // a message sent after Claude's last step gets an answer of its own, to the messages so far ending
-                    // with it; the turn stops taking messages once an answer ends with none sent
+                    // with it, and an answer cut off at the output limit is asked for again after what it said; the
+                    // turn stops taking messages once an answer ends whole with none sent
                     .repeat(() -> {
                         List<String> steering;
+                        boolean carryOn;
                         synchronized (session) {
                             steering = takeSteering(session, reply, finished);
-                            if (steering.isEmpty()) {
+                            if (!cutOff.getAndSet(false)) {
+                                cutOffs.set(0);
+                                carryOn = false;
+                            } else if (cutOffs.incrementAndGet() <= MAX_CUT_OFFS) {
+                                finish(reply, finished);
+                                carryOn = true;
+                            } else {
+                                cutOffs.set(0);
+                                carryOn = false;
+                                progress.emitNext(BuildEvent.text(CUT_OFF_STOP), RETRY_CONCURRENT_EMIT);
+                            }
+                            if (steering.isEmpty() && !carryOn) {
                                 session.setSteeringMessages(null);
                             }
                         }
                         report.accept(steering);
-                        return !steering.isEmpty();
+                        return carryOn || !steering.isEmpty();
                     })
                     .onErrorResume(e -> failure(session.getApplicationKey(), e))
                     // the progress stream ends with the answer, so the merged turn completes with it
@@ -516,8 +553,9 @@ public class DefaultAppBuilderService implements AppBuilderService {
     // needs to
     private List<Message> promptFor(AppContext context, List<ChatMessage> messages) {
         int from = Math.max(0, messages.size() - MAX_HISTORY_MESSAGES);
-        // a window that cuts an exchange in two drops the reply whose message it cut off
-        if (from > 0 && messages.get(from).getRole() == ChatRole.ASSISTANT) {
+        // a window that cuts an exchange in two drops the replies whose message it cut off; an answer carried on
+        // after its output limit leaves several replies in a row
+        while (from > 0 && from < messages.size() && messages.get(from).getRole() == ChatRole.ASSISTANT) {
             from++;
         }
         List<Message> ret = new ArrayList<>();

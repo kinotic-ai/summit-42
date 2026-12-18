@@ -5,7 +5,7 @@ import io.micrometer.observation.ObservationRegistry;
 import okhttp3.Interceptor;
 import org.kinotic.core.api.security.SecurityContext;
 import org.kinotic.summit42.api.config.Summit42Properties;
-import org.kinotic.system.api.model.llm.LlmConfiguration;
+import org.kinotic.domain.api.model.llm.LlmConfiguration;
 import org.springframework.ai.anthropic.AnthropicCacheOptions;
 import org.springframework.ai.anthropic.AnthropicCacheStrategy;
 import org.springframework.ai.anthropic.AnthropicChatModel;

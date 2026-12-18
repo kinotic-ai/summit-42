@@ -11,8 +11,8 @@ import org.kinotic.summit42.fakes.FakeAnthropic;
 import org.kinotic.summit42.fakes.FakeGitHub;
 import org.kinotic.summit42.fakes.FakeLlmConfigurationService;
 import org.kinotic.summit42.fakes.FakeProjectService;
-import org.kinotic.system.api.model.llm.LlmConfiguration;
-import org.kinotic.system.api.model.llm.LlmProviderType;
+import org.kinotic.domain.api.model.llm.LlmConfiguration;
+import org.kinotic.domain.api.model.llm.LlmProviderType;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.Date;

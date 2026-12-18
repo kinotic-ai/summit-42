@@ -4,7 +4,7 @@ import io.vertx.core.Future;
 import lombok.RequiredArgsConstructor;
 import org.kinotic.core.api.exceptions.AuthorizationException;
 import org.kinotic.core.api.security.SecurityContext;
-import org.kinotic.system.api.model.llm.LlmConfiguration;
+import org.kinotic.domain.api.model.llm.LlmConfiguration;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;

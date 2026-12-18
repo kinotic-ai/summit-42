@@ -58,6 +58,13 @@ public class FakeAnthropic implements AutoCloseable {
     }
 
     /**
+     * Queues a reply of text that stops at the model's output limit.
+     */
+    public void replyWithTextCutOff(String... chunks) {
+        replies.add(request -> stream(request, textBlock(0, chunks), "max_tokens"));
+    }
+
+    /**
      * Queues a reply of text that streams its first chunk, pauses, then streams the second.
      */
     public void replyWithTextAfterPause(String first, Duration pause, String second) {
@@ -111,6 +118,13 @@ public class FakeAnthropic implements AutoCloseable {
      */
     public void replyWithToolCall(String toolName, JsonObject input) {
         replies.add(request -> stream(request, toolUseBlock(0, toolName, input), "tool_use"));
+    }
+
+    /**
+     * Queues a reply that calls the tool with the arguments given, then stops at the model's output limit.
+     */
+    public void replyWithToolCallCutOff(String toolName, JsonObject input) {
+        replies.add(request -> stream(request, toolUseBlock(0, toolName, input), "max_tokens"));
     }
 
     /**

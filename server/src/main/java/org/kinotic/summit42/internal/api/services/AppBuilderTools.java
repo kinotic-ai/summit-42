@@ -69,6 +69,8 @@ public class AppBuilderTools {
     private static final Duration CALL_TIMEOUT = Duration.ofMinutes(2);
     private static final Duration DEPLOYMENT_TIMEOUT = Duration.ofMinutes(15);
     private static final Duration DEPLOYMENT_POLL_INTERVAL = Duration.ofSeconds(5);
+    // a push starts its deployment within seconds, so a commit no deployment aims at after this long never will be
+    private static final Duration DEPLOYMENT_START_TIMEOUT = Duration.ofMinutes(2);
     // a repository token is renewed this long before it expires, so a commit never starts with one about to stop working
     private static final Duration TOKEN_RENEWAL_MARGIN = Duration.ofMinutes(5);
     // the paths a readFiles step names before summing up the rest
@@ -169,7 +171,8 @@ public class AppBuilderTools {
 
     @Tool(description = """
             Waits until the deployment of the last commit writeFiles made has finished and its UIs serve it, and returns \
-            its outcome: the URLs the app's UIs serve at, or why it failed. A failed deployment names the error to fix.""")
+            its outcome: the URLs the app's UIs serve at, or why it failed. A failed deployment names the error to fix. \
+            The call fails when the commit starts no deployment.""")
     public String waitForDeployment(ToolContext toolContext) {
         return act(toolContext, BuildStepType.DEPLOYING, "Waiting for the deployment", turn -> {
             String commitSha = turn.getSession().getLastCommitSha();
@@ -405,9 +408,11 @@ public class AppBuilderTools {
         return ret;
     }
 
-    // the project's deployment once it has finished deploying the commit, or null when it has not by the deadline
+    // the project's deployment once it has finished deploying the commit, or null when it has not by the deadline;
+    // fails when no deployment of the commit has started DEPLOYMENT_START_TIMEOUT into the wait
     private ProjectDeployment awaitDeployment(BuilderTurn turn, String commitSha, long deadline) {
         String projectId = turn.getProjectId();
+        long startDeadline = System.nanoTime() + DEPLOYMENT_START_TIMEOUT.toNanos();
         DeploymentStatusType reported = null;
         ProjectDeployment ret = null;
         while (ret == null && System.nanoTime() < deadline && !Thread.currentThread().isInterrupted()) {
@@ -424,6 +429,11 @@ public class AppBuilderTools {
                 && state.getObserved().phase() != DeploymentStatusType.DEPLOYING) {
                 ret = deployment;
             } else {
+                Validate.validState(intended || System.nanoTime() < startDeadline,
+                                    "No deployment of commit %s started within %d minutes, so the push did not reach Kinotic."
+                                    + " The commit is in the repository. Another commit will not help: tell the user that"
+                                    + " the app's deployments are not starting.",
+                                    commitSha, DEPLOYMENT_START_TIMEOUT.toMinutes());
                 await(vertx.timer(DEPLOYMENT_POLL_INTERVAL.toMillis(), TimeUnit.MILLISECONDS));
             }
         }
